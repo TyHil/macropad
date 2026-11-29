@@ -8,11 +8,15 @@ import board
 import digitalio
 import sys
 
+OS = 'win'
+
 INITIAL_DELAY = 500 * 1_000_000
 REPEAT_DELAY = 33 * 1_000_000
 
 keyboard = Keyboard(usb_hid.devices)
 cc = ConsumerControl(usb_hid.devices)
+
+control_key = Keycode.COMMAND if OS == 'mac' else Keycode.CONTROL
 
 class Button:
     def __init__(self, pin, device, codes):
@@ -43,8 +47,8 @@ class Button:
             pass
 
 buttons = [
-    Button(board.GP2, keyboard, [Keycode.CONTROL, Keycode.C]),
-    Button(board.GP3, keyboard, [Keycode.CONTROL, Keycode.V]),
+    Button(board.GP2, keyboard, [control_key, Keycode.C]),
+    Button(board.GP3, keyboard, [control_key, Keycode.V]),
     Button(board.GP4, keyboard, [Keycode.THREE]),
 
     Button(board.GP6, cc, [ConsumerControlCode.SCAN_PREVIOUS_TRACK]),

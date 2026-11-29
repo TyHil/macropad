@@ -6,45 +6,58 @@ from adafruit_hid.consumer_control_code import ConsumerControlCode
 from adafruit_hid.keyboard import Keyboard
 import board
 import digitalio
+import sys
 
-pins = [
-    board.GP2,  board.GP3,  board.GP4,
-    board.GP6,  board.GP7,  board.GP8,
-    board.GP10, board.GP11, board.GP12
-    ]
-
-btns = []
-for pin in pins:
-    btns.append(digitalio.DigitalInOut(pin))
-    btns[-1].direction = digitalio.Direction.INPUT
-    btns[-1].pull = digitalio.Pull.DOWN
+INITIAL_DELAY = 500 * 1_000_000
+REPEAT_DELAY = 33 * 1_000_000
 
 keyboard = Keyboard(usb_hid.devices)
 cc = ConsumerControl(usb_hid.devices)
 
-codes = [
-    [Keycode.CONTROL, Keycode.C], [Keycode.CONTROL, Keycode.V], Keycode.THREE,
-    ConsumerControlCode.SCAN_PREVIOUS_TRACK, ConsumerControlCode.PLAY_PAUSE, ConsumerControlCode.SCAN_NEXT_TRACK,
-    ConsumerControlCode.MUTE, ConsumerControlCode.VOLUME_DECREMENT, ConsumerControlCode.VOLUME_INCREMENT
-    ]
-keyboardCC = [
-    keyboard, keyboard, keyboard,
-    cc, cc, cc,
-    cc, cc, cc
-    ]
-volumeTimes = [0, 0]
+class Button:
+    def __init__(self, pin, device, codes):
+        self.io = digitalio.DigitalInOut(pin)
+        self.io.direction = digitalio.Direction.INPUT
+        self.io.pull = digitalio.Pull.DOWN
+
+        self.device = device
+        self.codes = codes
+
+        self.was_down = False
+        self.next_fire = 0
+
+    def update(self, now):
+        down = self.io.value
+        if down and not self.was_down:
+            self.press()
+            self.next_fire = now + INITIAL_DELAY
+        elif down and now >= self.next_fire:
+            self.press()
+            self.next_fire = now + REPEAT_DELAY
+        self.was_down = down
+
+    def press(self):
+        try:
+            self.device.send(*self.codes)
+        except OSError:
+            pass
+
+buttons = [
+    Button(board.GP2, keyboard, [Keycode.CONTROL, Keycode.C]),
+    Button(board.GP3, keyboard, [Keycode.CONTROL, Keycode.V]),
+    Button(board.GP4, keyboard, [Keycode.THREE]),
+
+    Button(board.GP6, cc, [ConsumerControlCode.SCAN_PREVIOUS_TRACK]),
+    Button(board.GP7, cc, [ConsumerControlCode.PLAY_PAUSE]),
+    Button(board.GP8, cc, [ConsumerControlCode.SCAN_NEXT_TRACK]),
+
+    Button(board.GP10, cc, [ConsumerControlCode.MUTE]),
+    Button(board.GP11, cc, [ConsumerControlCode.VOLUME_DECREMENT]),
+    Button(board.GP12, cc, [ConsumerControlCode.VOLUME_INCREMENT])
+]
 
 while True:
-    for i, btn in enumerate(btns):
-        if btn.value:
-            if isinstance(codes[i], list):
-                keyboardCC[i].send(*codes[i])
-            else:
-                if i==7 or i==8: #double click on volume increments total 10 times
-                    if time.monotonic() - volumeTimes[i-7] <= 0.2:
-                        for j in range(3):
-                            keyboardCC[i].send(codes[i])
-                    volumeTimes[i-7] = time.monotonic()
-                keyboardCC[i].send(codes[i])
-            time.sleep(0.1)
-    #time.sleep(0.1)
+    now = time.monotonic_ns()
+    for button in buttons:
+        button.update(now)
+    time.sleep(REPEAT_DELAY / 1_000_000_000)

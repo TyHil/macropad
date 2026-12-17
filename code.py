@@ -8,10 +8,10 @@ import board
 import digitalio
 import sys
 
-OS = 'win'
+OS = 'mac'
 
-INITIAL_DELAY = 500 * 1_000_000
-REPEAT_DELAY = 33 * 1_000_000
+INITIAL_DELAY = 500 * 1_000_000 # ns
+REPEAT_DELAY = 33 * 1_000_000 # ns
 
 keyboard = Keyboard(usb_hid.devices)
 cc = ConsumerControl(usb_hid.devices)
@@ -46,18 +46,36 @@ class Button:
         except OSError:
             pass
 
+PASTE_DELAY = 0.5 # s
+
+class Snippet(Button):
+    def update(self, now):
+        down = self.io.value
+        # no hold-to-repeat
+        if down and not self.was_down:
+            self.press()
+        self.was_down = down
+
+    def press(self):
+        try:
+            self.device.send(*self.codes)
+            time.sleep(PASTE_DELAY)
+            self.device.send(control_key, Keycode.V)
+        except OSError:
+            pass
+
 buttons = [
-    Button(board.GP2, keyboard, [control_key, Keycode.C]),
-    Button(board.GP3, keyboard, [control_key, Keycode.V]),
-    Button(board.GP4, keyboard, [Keycode.THREE]),
+    Snippet(board.GP4, keyboard, [Keycode.CONTROL, Keycode.OPTION, control_key, Keycode.A]),
+    Snippet(board.GP8, keyboard, [Keycode.CONTROL, Keycode.OPTION, control_key, Keycode.C]),
+    Button(board.GP12, keyboard, [Keycode.D]),
 
-    Button(board.GP6, cc, [ConsumerControlCode.SCAN_PREVIOUS_TRACK]),
-    Button(board.GP7, cc, [ConsumerControlCode.PLAY_PAUSE]),
-    Button(board.GP8, cc, [ConsumerControlCode.SCAN_NEXT_TRACK]),
+    Snippet(board.GP3, keyboard, [Keycode.CONTROL, Keycode.OPTION, control_key, Keycode.E]),
+    Snippet(board.GP7, keyboard, [Keycode.CONTROL, Keycode.OPTION, control_key, Keycode.F]),
+    Button(board.GP11, keyboard, [Keycode.A]),
 
-    Button(board.GP10, cc, [ConsumerControlCode.MUTE]),
-    Button(board.GP11, cc, [ConsumerControlCode.VOLUME_DECREMENT]),
-    Button(board.GP12, cc, [ConsumerControlCode.VOLUME_INCREMENT])
+    Button(board.GP2, keyboard, [Keycode.Z]),
+    Button(board.GP6, keyboard, [Keycode.A]),
+    Button(board.GP10, keyboard, [Keycode.FORWARD_SLASH])
 ]
 
 while True:
